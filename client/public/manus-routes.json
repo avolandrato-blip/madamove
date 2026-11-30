@@ -1,1 +1,1 @@
-{"routes":[{"path":"/","title":"MadaMove — Connexion"},{"path":"/404","title":"Page introuvable"}]}
+{"routes":[{"path":"/","title":"MadaMove — Commander"},{"path":"/chauffeur","title":"MadaMove — Espace chauffeur"},{"path":"/admin","title":"MadaMove — Administration"},{"path":"/404","title":"Page introuvable"}]}

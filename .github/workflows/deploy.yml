@@ -46,6 +46,9 @@ jobs:
           VITE_PHOTON_API_BASE_URL: ${{ vars.VITE_PHOTON_API_BASE_URL }}
           VITE_OSRM_ROUTING_BASE_URL: ${{ vars.VITE_OSRM_ROUTING_BASE_URL }}
 
+      - name: Enable client-side routes on GitHub Pages
+        run: cp dist/public/index.html dist/public/404.html
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 

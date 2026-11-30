@@ -1,4 +1,4 @@
-# TODO MadaMove — demande de course, profil et itinéraire
+# TODO MadaMove — demande de course, profil et espaces
 
 - [x] **Préparation et validation d’une demande :** ne pas afficher l’inscription au départ; permettre au client de préparer sa demande sans compte, puis demander la connexion ou la création d’un compte seulement lorsqu’il valide la demande. Après connexion, reprendre la demande en attente.
 - [x] **Véhicules et tarif :** proposer uniquement voiture et moto, sans catégories taxi ou VTC. Ne pas afficher le tarif minimum dans l’interface; il reste utilisé en arrière-plan pour le calcul.
@@ -8,5 +8,10 @@
 - [x] **Choix d’itinéraire :** proposer jusqu’à 2 ou 3 itinéraires que le client choisit; mettre automatiquement à jour le tarif quand il change d’itinéraire. Afficher uniquement les variantes réellement renvoyées par le service de cartographie, qui peut n’en fournir qu’une.
 - [x] **Étape intermédiaire :** permettre d’ajouter une étape au trajet, la représenter sur la carte et la transmettre à l’itinéraire retenu.
 - [x] **Guidage conducteur :** depuis une course attribuée, permettre d’ouvrir une application de navigation avec le départ, l’étape éventuelle et l’arrivée pour guider le pilote.
+- [x] **Étape facultative masquée :** ne pas afficher le champ « Étape intermédiaire » au chargement du formulaire. Afficher un bouton « Ajouter une étape »; au clic, révéler le champ et permettre de le retirer. Un itinéraire sans étape doit rester utilisable.
+- [x] **Page chauffeur :** rendre l’espace chauffeur existant accessible sur `/chauffeur`. Exiger une session et le rôle conducteur; refuser l’accès aux autres rôles et conserver les fonctions existantes de disponibilité, offres, courses attribuées, navigation et profil.
+- [x] **Page admin :** ajouter `/admin`, réservé à une session dont le rôle est administrateur. Afficher uniquement les indicateurs de courses et une liste récente en lecture seule; ne jamais afficher les numéros de téléphone ni permettre l’auto-promotion depuis l’inscription ou le client.
+- [ ] **Accès admin sûr :** ajouter une migration Supabase qui autorise la lecture nécessaire uniquement au rôle administrateur, protège le champ rôle contre une modification par un utilisateur ordinaire et laisse la promotion initiale aux opérations de confiance côté Supabase. La migration doit être appliquée avant l’activation des données du tableau admin.
+- [x] **Routes publiées :** déclarer `/`, `/chauffeur`, `/admin` et `/404` dans `client/public/manus-routes.json`; fournir un fallback 404 pour les routes directes sous GitHub Pages.
 
-Validation finale : `pnpm check`, `pnpm test` (6 tests) et `pnpm build:static` réussis; migration appliquée et contrôles de la RPC/RLS confirmés. Le build affiche un avertissement Vite préexistant sur un script non-module et la taille du bundle.
+Validation du code : `pnpm check`, `pnpm test` (6 tests) et `pnpm build:static` réussis. Le build conserve les avertissements Vite préexistants sur le script non-module et la taille du bundle. La migration d’accès admin a été ajoutée au dépôt, mais doit encore être appliquée à Supabase avant d’attribuer le rôle admin et de charger les données.

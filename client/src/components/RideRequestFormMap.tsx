@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Bike, CarFront, Check, LocateFixed, MapPin, Smartphone, WalletCards } from "lucide-react";
+import { Bike, CarFront, Check, LocateFixed, MapPin, Plus, Smartphone, WalletCards, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MapView, type MapPosition } from "@/components/Map";
@@ -76,6 +76,7 @@ export function RideRequestFormMap({ userId, onCreated, onRequireAuth = () => {}
   const [serviceType, setServiceType] = useState<ServiceType>("car");
   const [pickup, setPickup] = useState("");
   const [via, setVia] = useState("");
+  const [showVia, setShowVia] = useState(false);
   const [destination, setDestination] = useState("");
   const [pickupPosition, setPickupPosition] = useState<MapPosition | null>(null);
   const [viaPosition, setViaPosition] = useState<MapPosition | null>(null);
@@ -308,6 +309,7 @@ export function RideRequestFormMap({ userId, onCreated, onRequireAuth = () => {}
       setNotice({ type: "success", text: "Demande publiée. Les conducteurs disponibles peuvent maintenant répondre." });
       setPickup("");
       setVia("");
+      setShowVia(false);
       setDestination("");
       setPickupPosition(null);
       setViaPosition(null);
@@ -428,7 +430,19 @@ export function RideRequestFormMap({ userId, onCreated, onRequireAuth = () => {}
           <p className="mt-1 text-xs text-slate-400">Saisissez au moins 3 caractères, puis choisissez une suggestion.</p>
         </div>
 
-        <div>
+        <div className="flex items-end">
+          {showVia ? (
+            <button type="button" onClick={() => { setShowVia(false); setVia(""); setViaPosition(null); setSearchField(null); setSuggestions([]); setRouteError(""); }} className="inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+              <X className="size-4" /> Supprimer l’étape
+            </button>
+          ) : (
+            <button type="button" onClick={() => setShowVia(true)} aria-expanded="false" aria-controls="via-address" className="inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
+              <Plus className="size-4" /> Ajouter une étape
+            </button>
+          )}
+        </div>
+
+        {showVia && <div>
           <label htmlFor="via-address" className="mb-1.5 block text-sm font-medium">Étape intermédiaire <span className="font-normal text-slate-400">(facultative)</span></label>
           <div className="relative">
             <MapPin className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-amber-600" />
@@ -448,7 +462,7 @@ export function RideRequestFormMap({ userId, onCreated, onRequireAuth = () => {}
             {renderSuggestions("via")}
           </div>
           <p className="mt-1 text-xs text-slate-400">Saisissez au moins 3 caractères et choisissez une suggestion.</p>
-        </div>
+        </div>}
 
         <div>
           <label htmlFor="destination-address" className="mb-1.5 block text-sm font-medium">Point d’arrivée</label>

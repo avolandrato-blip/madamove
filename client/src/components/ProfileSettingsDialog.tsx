@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 
 export type ProfileDetails = {
-  role: "passenger" | "driver";
+  role: "passenger" | "driver" | "admin";
   first_name: string;
   last_name: string;
   full_name: string;

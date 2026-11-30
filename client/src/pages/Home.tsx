@@ -2,14 +2,16 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { Bike, CarFront, ShieldCheck } from "lucide-react";
+import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RideRequestFormMap } from "@/components/RideRequestFormMap";
 import { DriverDashboard } from "@/components/DriverDashboard";
 import { PassengerDashboard } from "@/components/PassengerDashboard";
+import { AdminDashboard } from "@/components/AdminDashboard";
 import { supabase } from "@/lib/supabase";
 
-type Role = "passenger" | "driver";
+type Role = "passenger" | "driver" | "admin";
 type Profile = { role: Role; first_name: string; last_name: string; full_name: string; address: string; phone: string | null };
 type AuthForm = { firstName: string; lastName: string; address: string; phone: string; email: string; password: string; role: Role };
 const emptyAuthForm: AuthForm = { firstName: "", lastName: "", address: "", phone: "", email: "", password: "", role: "passenger" };
@@ -97,7 +99,7 @@ function PublicHome({ userId, onLogin, onRequestAuth, onRequestCreated }: { user
     <main className="min-h-screen overflow-hidden bg-[#f6f8f7] text-slate-950">
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-5 sm:px-8">
         <a href="#accueil" className="flex items-center gap-3" aria-label="MadaMove, accueil"><span className="grid size-10 place-items-center rounded-2xl bg-emerald-700 text-white"><CarFront className="size-5" /></span><span><span className="block text-lg font-bold tracking-tight">MadaMove</span><span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Le transport local</span></span></a>
-        <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex" aria-label="Navigation principale"><a className="hover:text-emerald-800" href="#services">Nos services</a><a className="hover:text-emerald-800" href="#commander">Commander</a></nav>
+        <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex" aria-label="Navigation principale"><a className="hover:text-emerald-800" href="#services">Nos services</a><a className="hover:text-emerald-800" href="#commander">Commander</a><Link className="hover:text-emerald-800" href="/chauffeur">Espace chauffeur</Link></nav>
         <button type="button" onClick={onLogin} className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-white">Connexion</button>
       </header>
 
@@ -110,12 +112,13 @@ function PublicHome({ userId, onLogin, onRequestAuth, onRequestCreated }: { user
 
       <section id="commander" className="mx-auto max-w-6xl px-4 py-12 sm:px-8 sm:py-16"><div className="mb-6 max-w-2xl"><p className="text-sm font-semibold uppercase tracking-[0.18em] text-emerald-700">Votre trajet</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">Où souhaitez-vous aller ?</h2><p className="mt-3 text-sm leading-6 text-slate-600">Renseignez les détails et consultez le tarif estimé. Votre demande ne sera envoyée qu’après connexion ou création de compte.</p></div><RideRequestFormMap userId={userId} onRequireAuth={onRequestAuth} onCreated={onRequestCreated} /></section>
 
-      <footer className="border-t border-slate-200 px-4 py-6 text-center text-xs text-slate-500 sm:px-8">MadaMove · Voiture ou moto, à vous de choisir.</footer>
+      <footer className="border-t border-slate-200 px-4 py-6 text-center text-xs text-slate-500 sm:px-8">MadaMove · Voiture ou moto, à vous de choisir. <Link className="ml-2 font-medium text-emerald-800 hover:text-emerald-950" href="/chauffeur">Espace chauffeur</Link><Link className="ml-2 font-medium text-emerald-800 hover:text-emerald-950" href="/admin">Administration</Link></footer>
     </main>
   );
 }
 
 export default function Home() {
+  const [location] = useLocation();
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [busy, setBusy] = useState(true);
@@ -136,9 +139,26 @@ export default function Home() {
 
   if (busy) return <div className="grid min-h-screen place-items-center bg-[#f6f8f7] text-slate-600">Chargement de votre session…</div>;
   if (session && !requestInProgress) {
-    if (profile?.role === "driver") return <DriverDashboard userId={session.user.id} email={session.user.email} profile={profile} onProfileUpdated={setProfile} onLogout={() => supabase.auth.signOut()} />;
-    return <PassengerDashboard userId={session.user.id} email={session.user.email} profile={profile} onProfileUpdated={setProfile} onLogout={() => supabase.auth.signOut()} />;
+    if (location === "/admin") {
+      if (profile?.role === "admin") return <AdminDashboard email={session.user.email} onLogout={() => supabase.auth.signOut()} />;
+      return <RestrictedPortal title="Accès réservé à l’administration" description="Ce compte n’a pas le rôle administrateur. Les rôles sont attribués de manière sécurisée depuis Supabase." onLogout={() => supabase.auth.signOut()} />;
+    }
+    const dashboardProfile = profile && (profile.role === "passenger" || profile.role === "driver") ? profile : null;
+    if (location === "/chauffeur") {
+      if (dashboardProfile?.role === "driver") return <DriverDashboard userId={session.user.id} email={session.user.email} profile={dashboardProfile} onProfileUpdated={setProfile} onLogout={() => supabase.auth.signOut()} />;
+      return <RestrictedPortal title="Espace réservé aux conducteurs" description="Connectez-vous avec un compte conducteur pour consulter les demandes et gérer votre disponibilité." onLogout={() => supabase.auth.signOut()} />;
+    }
+    if (dashboardProfile?.role === "driver") return <DriverDashboard userId={session.user.id} email={session.user.email} profile={dashboardProfile} onProfileUpdated={setProfile} onLogout={() => supabase.auth.signOut()} />;
+    if (profile?.role === "admin") return <AdminDashboard email={session.user.email} onLogout={() => supabase.auth.signOut()} />;
+    return <PassengerDashboard userId={session.user.id} email={session.user.email} profile={dashboardProfile} onProfileUpdated={setProfile} onLogout={() => supabase.auth.signOut()} />;
   }
+
+  const portal = location === "/admin" ? { title: "Administration MadaMove", description: "Un espace protégé pour suivre l’activité des courses et du réseau conducteur." } : location === "/chauffeur" ? { title: "Espace chauffeur", description: "Connectez-vous pour gérer votre disponibilité, répondre aux demandes et suivre vos courses attribuées." } : null;
+
+  if (portal) return <>
+    <main className="grid min-h-screen place-items-center bg-[#f6f8f7] px-4 py-10 text-slate-950"><section className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10"><Link href="/" className="text-sm font-semibold text-emerald-800 hover:text-emerald-950">← Retour à MadaMove</Link><p className="mt-8 text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">MadaMove · Le transport local</p><h1 className="mt-3 text-3xl font-semibold tracking-tight">{portal.title}</h1><p className="mt-3 leading-7 text-slate-600">{portal.description}</p><Button type="button" onClick={() => { setAuthMode("login"); setAuthOpen(true); }} className="mt-7 h-11 bg-emerald-700 text-white hover:bg-emerald-800">Se connecter</Button></section></main>
+    {!session && authOpen && <AuthPanel initialMode="login" isRideRequest={false} onClose={() => setAuthOpen(false)} />}
+  </>;
 
   return <>
     <PublicHome
@@ -149,4 +169,8 @@ export default function Home() {
     />
     {!session && authOpen && <AuthPanel initialMode={authMode} isRideRequest={requestInProgress} onClose={() => setAuthOpen(false)} />}
   </>;
+}
+
+function RestrictedPortal({ title, description, onLogout }: { title: string; description: string; onLogout: () => void }) {
+  return <main className="grid min-h-screen place-items-center bg-[#f6f8f7] px-4 py-10 text-slate-950"><section className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10"><Link href="/" className="text-sm font-semibold text-emerald-800 hover:text-emerald-950">← Retour à MadaMove</Link><p className="mt-8 text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">Accès protégé</p><h1 className="mt-3 text-3xl font-semibold tracking-tight">{title}</h1><p className="mt-3 leading-7 text-slate-600">{description}</p><Button variant="outline" onClick={onLogout} className="mt-6">Se déconnecter</Button></section></main>;
 }
