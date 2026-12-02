@@ -50,6 +50,8 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
   }
 
   const now = useDemoRideLifecycle(rides, refresh);
+  const isOnRide = rides.some(ride => isAssignedTo(ride, profile)
+    && (ride.status === "accepted" || ride.status === "in_progress"));
 
   useEffect(() => {
     void refresh();
@@ -67,12 +69,14 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
   }, []);
 
   function toggleAvailability() {
+    if (isOnRide) return;
     const next = !available;
     setAvailable(next);
     window.localStorage.setItem(`madamove-available-${profile.id}`, String(next));
   }
 
   async function acceptRide(ride: DemoRide) {
+    if (!available || isOnRide || savingId !== null) return;
     setSavingId(ride.id);
     setError("");
     try {
@@ -149,7 +153,7 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
       <main className="mx-auto max-w-4xl px-4 py-6 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h1 className="text-2xl font-bold">Courses</h1><p className="mt-1 text-sm text-slate-500">Demandes de test partagées entre navigateurs</p></div>
-          <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void refresh()}><RefreshCw className="mr-2 size-4" />Actualiser</Button><Button size="sm" onClick={toggleAvailability} className={available ? "bg-emerald-700 text-white" : "bg-slate-700 text-white"}>{available ? "Disponible" : "Indisponible"}</Button></div>
+          <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void refresh()}><RefreshCw className="mr-2 size-4" />Actualiser</Button><Button size="sm" disabled={isOnRide} onClick={toggleAvailability} className={isOnRide ? "bg-amber-700 text-white" : available ? "bg-emerald-700 text-white" : "bg-slate-700 text-white"}>{isOnRide ? "En course" : available ? "Disponible" : "Indisponible"}</Button></div>
         </div>
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
@@ -166,7 +170,7 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
                   </div>
                   <div className="text-right"><strong className="text-emerald-800">{money(ride.proposed_price)}</strong><p className="mt-1 text-xs text-slate-500">{ride.passenger_count} passager(s) · {ride.luggage_count} bagage(s)</p></div>
                 </div>
-                <Button size="sm" disabled={!available || savingId === ride.id} onClick={() => void acceptRide(ride)} className="mt-3 bg-emerald-700 text-white hover:bg-emerald-800">{!available ? "Passez en disponible pour accepter" : savingId === ride.id ? "Enregistrement…" : "Accepter"}</Button>
+                <Button size="sm" disabled={!available || isOnRide || savingId !== null} onClick={() => void acceptRide(ride)} className="mt-3 bg-emerald-700 text-white hover:bg-emerald-800">{isOnRide ? "En course — demande indisponible" : savingId === ride.id ? "Enregistrement…" : !available ? "Passez en disponible pour accepter" : "Accepter"}</Button>
               </article>
             ))}</div>
           )}
