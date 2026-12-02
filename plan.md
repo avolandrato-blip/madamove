@@ -1,24 +1,24 @@
-# Plan — mode de test local MadaMove
+# Plan — tests MadaMove partagés entre navigateurs
 
 ## Approche
 
-Conserver l’application React/Vite, la carte, le calcul d’itinéraire, le tarif et les champs du formulaire existants. L’étape intermédiaire reste cachée par défaut : un bouton « Ajouter une étape » révèle le champ, qui peut ensuite être retiré.
+Conserver l’application React/Vite, le formulaire de course, la carte, le calcul d’itinéraire et le tarif. L’étape intermédiaire reste cachée au départ; « Ajouter une étape » révèle le champ, qui peut être retiré.
 
-Pour les tests, remplacer temporairement l’écran d’authentification par une sélection de pseudo et de rôle (« Client », « Chauffeur », « Admin »). Enregistrer le profil de test dans `localStorage`; créer et mettre à jour les courses de test dans le même stockage local afin que le tableau chauffeur et le tableau admin consultent les mêmes demandes dans ce navigateur. N’effectuer aucune lecture ou écriture Supabase depuis les vues de test. Permettre de changer de profil pour tester les espaces.
+Le profil temporaire reste un pseudo et un rôle (« Client », « Chauffeur », « Admin ») enregistrés dans `localStorage`, sans compte, e-mail ni mot de passe. Les courses de test sont désormais enregistrées dans une table Supabase dédiée `public.demo_ride_requests`, afin d’être visibles depuis plusieurs navigateurs. Les tableaux chauffeur et admin lisent cette table et actualisent leur vue toutes les cinq secondes. Les demandes de ce mode ne sont pas insérées dans `public.ride_requests`, qui reste réservé au flux authentifié existant.
 
-Ce fonctionnement n’est pas une sécurité : chaque visiteur peut choisir le rôle Admin, les données ne sont pas partagées entre appareils et elles peuvent être modifiées dans le navigateur. Ne pas activer ou appliquer de migration Supabase de sécurité pendant cette phase. La connexion, les permissions côté serveur et le stockage partagé devront être réintroduits avant la mise en production.
+La table de test autorise intentionnellement la lecture, la création et la mise à jour à tous les visiteurs anonymes et authentifiés. Ce mode n’est donc pas sécurisé : les rôles ne sont pas vérifiés et les demandes sont publiques/modifiables. Ne pas y mettre de données personnelles ou de vraies courses. Avant toute utilisation réelle, remettre l’authentification, limiter les politiques RLS et séparer les environnements. La migration de sécurité admin précédente reste retirée et non appliquée.
 
 ## Structure
 
 - `client/src/App.tsx` : routes publiques, chauffeur, admin et 404.
-- `client/src/pages/Home.tsx` : choix du profil de test et rendu des espaces selon la route/le rôle.
-- `client/src/lib/demoData.ts` : types et stockage navigateur du profil, des courses et des mises à jour.
-- `client/src/components/RideRequestFormMap.tsx` : demande de course avec étape facultative, itinéraires et tarif; écrit en stockage local pour les tests.
-- `client/src/components/DriverDashboardDemo.tsx` : tableau chauffeur local, disponibilité et acceptation des demandes.
-- `client/src/components/AdminDashboard.tsx` : indicateurs et liste des courses locales en lecture seule.
+- `client/src/pages/Home.tsx` : choix du pseudo/rôle et interface client simplifiée.
+- `client/src/lib/demoData.ts` : profil local et accès Supabase à la table de test partagée.
+- `client/src/components/RideRequestFormMap.tsx` : formulaire, étape facultative, itinéraire, tarif et insertion de course de test.
+- `client/src/components/DriverDashboardDemo.tsx` : interface chauffeur simplifiée, actualisation périodique et acceptation locale à la table de test.
+- `client/src/components/AdminDashboard.tsx` : indicateurs et liste des courses issues de Supabase.
 - `client/public/manus-routes.json` : routes publiées `/`, `/chauffeur`, `/admin` et `/404`.
-- La migration `supabase/migrations/20261130150000_admin_dashboard_access.sql`, ajoutée dans une itération précédente, a été retirée du dépôt pour cette phase; aucune migration n’est appliquée.
+- `supabase/migrations/20261202090100_demo_ride_requests_public_test_mode.sql` : table de courses de test et permissions publiques temporaires; appliquée au projet MadaMove.
 
 ## Conception
 
-Réutiliser l’identité MadaMove : fond gris clair, cartes blanches, accents vert émeraude et mise en page responsive. L’accueil de test demande un pseudo et un rôle, sans e-mail ni mot de passe. Afficher clairement qu’il s’agit d’un mode non sécurisé, temporaire et limité à ce navigateur. Les tableaux chauffeur et admin restent sobres et centrés sur les courses.
+Réutiliser l’identité MadaMove — gris clair, blanc, vert émeraude — dans une mise en page mobile simple. Le client arrive directement sur le formulaire « Nouvelle course », sans panneaux marketing ou navigation superflue. Le chauffeur voit une liste compacte de demandes, un bouton de disponibilité et une action d’acceptation. Signaler clairement que le stockage est partagé mais public/non sécurisé.

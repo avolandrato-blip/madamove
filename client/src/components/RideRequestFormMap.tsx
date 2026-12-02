@@ -312,9 +312,9 @@ export function RideRequestFormMap({ userId, passengerPseudo = "Client", demoMod
           status: "pending",
           created_at: new Date().toISOString(),
         };
-        addDemoRide(demoRide);
-        onCreated(demoRide);
-        setNotice({ type: "success", text: "Demande de test enregistrée sur cet appareil. Elle est visible dans les espaces chauffeur et admin." });
+        const savedRide = await addDemoRide(demoRide);
+        onCreated(savedRide);
+        setNotice({ type: "success", text: "Demande de test enregistrée dans la base partagée. Elle sera visible dans les autres navigateurs." });
         setPickup("");
         setVia("");
         setShowVia(false);

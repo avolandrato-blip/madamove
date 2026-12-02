@@ -1,10 +1,7 @@
-export type DemoRole = "client" | "chauffeur" | "admin";
+import { supabase } from "@/lib/supabase";
 
-export type DemoProfile = {
-  id: string;
-  pseudo: string;
-  role: DemoRole;
-};
+export type DemoRole = "client" | "chauffeur" | "admin";
+export type DemoProfile = { id: string; pseudo: string; role: DemoRole };
 
 export type DemoRide = {
   id: string;
@@ -34,8 +31,7 @@ export type DemoRide = {
 };
 
 export const demoProfileKey = "madamove-test-profile";
-const demoRidesKey = "madamove-test-rides";
-export const demoRidesChangedEvent = "madamove-test-rides-changed";
+const testTable = "demo_ride_requests";
 
 export function readDemoProfile(): DemoProfile | null {
   try {
@@ -54,28 +50,26 @@ export function saveDemoProfile(profile: DemoProfile) {
   window.localStorage.setItem(demoProfileKey, JSON.stringify(profile));
 }
 
-export function readDemoRides(): DemoRide[] {
-  try {
-    const raw = window.localStorage.getItem(demoRidesKey);
-    if (!raw) return [];
-    const rides = JSON.parse(raw) as unknown;
-    return Array.isArray(rides) ? rides as DemoRide[] : [];
-  } catch {
-    return [];
-  }
+export async function readDemoRides(): Promise<DemoRide[]> {
+  const { data, error } = await supabase
+    .from(testTable)
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as DemoRide[];
 }
 
-function writeDemoRides(rides: DemoRide[]) {
-  window.localStorage.setItem(demoRidesKey, JSON.stringify(rides));
-  window.dispatchEvent(new Event(demoRidesChangedEvent));
+export async function addDemoRide(ride: DemoRide): Promise<DemoRide> {
+  const { data, error } = await supabase.from(testTable).insert(ride).select("*").single();
+  if (error) throw new Error(error.message);
+  return data as DemoRide;
 }
 
-export function addDemoRide(ride: DemoRide) {
-  writeDemoRides([ride, ...readDemoRides()]);
-}
-
-export function updateDemoRide(rideId: string, update: Partial<DemoRide>) {
-  writeDemoRides(readDemoRides().map(ride => ride.id === rideId ? { ...ride, ...update } : ride));
+export async function updateDemoRide(rideId: string, update: Partial<DemoRide>): Promise<DemoRide> {
+  const { data, error } = await supabase.from(testTable).update(update).eq("id", rideId).select("*").single();
+  if (error) throw new Error(error.message);
+  return data as DemoRide;
 }
 
 export function makeDemoId() {
