@@ -4,6 +4,7 @@ import { ArrowRight, CarFront } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { RideRequestFormMap } from "@/components/RideRequestFormMap";
+import { ClientRideTracker } from "@/components/ClientRideTracker";
 import { AdminDashboard } from "@/components/AdminDashboard";
 import { DriverDashboard } from "@/components/DriverDashboardDemo";
 import { readDemoProfile, saveDemoProfile, type DemoProfile, type DemoRole } from "@/lib/demoData";
@@ -51,7 +52,7 @@ function ProfileBar({ profile, onChange }: { profile: DemoProfile; onChange: () 
 }
 
 function UserHome({ profile, onChange }: { profile: DemoProfile; onChange: () => void }) {
-  return <div className="min-h-screen bg-slate-50 text-slate-900"><ProfileBar profile={profile} onChange={onChange} /><main className="mx-auto max-w-4xl px-4 py-6 sm:px-8 sm:py-9"><div className="mb-5"><p className="text-sm font-semibold text-emerald-700">Client · demande de test</p><h1 className="mt-1 text-2xl font-bold">Nouvelle course</h1></div><RideRequestFormMap userId={profile.id} passengerPseudo={profile.pseudo} demoMode onCreated={() => undefined} /><p className="mt-4 text-xs leading-5 text-slate-500">Les demandes sont enregistrées dans Supabase et visibles depuis vos autres navigateurs. Cette base est publique pour les tests : aucun renseignement personnel ou réel.</p></main></div>;
+  return <div className="min-h-screen bg-slate-50 text-slate-900"><ProfileBar profile={profile} onChange={onChange} /><main className="mx-auto max-w-4xl px-4 py-6 sm:px-8 sm:py-9"><div className="mb-5"><p className="text-sm font-semibold text-emerald-700">Client · demande de test</p><h1 className="mt-1 text-2xl font-bold">Nouvelle course</h1></div><RideRequestFormMap userId={profile.id} passengerPseudo={profile.pseudo} demoMode onCreated={() => undefined} /><ClientRideTracker profile={profile} /><p className="mt-4 text-xs leading-5 text-slate-500">Les demandes sont enregistrées dans Supabase et visibles depuis vos autres navigateurs. Cette base est publique pour les tests : aucun renseignement personnel ou réel.</p></main></div>;
 }
 
 function ChangeRoleNotice({ routeRole, onChange }: { routeRole: DemoRole; onChange: () => void }) {

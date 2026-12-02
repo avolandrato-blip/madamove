@@ -11,6 +11,7 @@ interface MapViewProps {
   initialCenter?: MapPosition;
   initialZoom?: number;
   pickupPosition?: MapPosition | null;
+  driverPosition?: MapPosition | null;
   viaPosition?: MapPosition | null;
   destinationPosition?: MapPosition | null;
   routeCoordinates?: MapPosition[];
@@ -37,26 +38,33 @@ const viaIcon = L.divIcon({
   iconSize: [18, 18],
   iconAnchor: [9, 9],
 });
+const driverIcon = L.divIcon({
+  className: "madamove-map-marker",
+  html: '<span style="display:block;width:20px;height:20px;border:4px solid white;border-radius:50%;background:#2563eb;box-shadow:0 1px 6px #0006"></span>',
+  iconSize: [20, 20],
+  iconAnchor: [10, 10],
+});
 
 function FitMapToRoute({
   pickupPosition,
+  driverPosition,
   viaPosition,
   destinationPosition,
   routeCoordinates,
-}: Pick<MapViewProps, "pickupPosition" | "viaPosition" | "destinationPosition" | "routeCoordinates">) {
+}: Pick<MapViewProps, "pickupPosition" | "driverPosition" | "viaPosition" | "destinationPosition" | "routeCoordinates">) {
   const map = useMap();
 
   useEffect(() => {
     const coordinates = routeCoordinates?.length
       ? routeCoordinates
-      : [pickupPosition, viaPosition, destinationPosition].filter((point): point is MapPosition => Boolean(point));
+      : [pickupPosition, viaPosition, destinationPosition, driverPosition].filter((point): point is MapPosition => Boolean(point));
 
     if (coordinates.length > 1) {
       map.fitBounds(L.latLngBounds(coordinates), { padding: [28, 28], maxZoom: 15 });
     } else if (coordinates.length === 1) {
       map.setView(coordinates[0], 15);
     }
-  }, [map, pickupPosition, viaPosition, destinationPosition, routeCoordinates]);
+  }, [map, pickupPosition, driverPosition, viaPosition, destinationPosition, routeCoordinates]);
 
   return null;
 }
@@ -66,6 +74,7 @@ export function MapView({
   initialCenter = defaultCenter,
   initialZoom = 12,
   pickupPosition = null,
+  driverPosition = null,
   viaPosition = null,
   destinationPosition = null,
   routeCoordinates = emptyCoordinates,
@@ -83,6 +92,7 @@ export function MapView({
       />
       <FitMapToRoute
         pickupPosition={pickupPosition}
+        driverPosition={driverPosition}
         viaPosition={viaPosition}
         destinationPosition={destinationPosition}
         routeCoordinates={routeCoordinates}
@@ -90,6 +100,11 @@ export function MapView({
       {pickupPosition && (
         <Marker position={pickupPosition} icon={pickupIcon}>
           <Popup>Point de départ</Popup>
+        </Marker>
+      )}
+      {driverPosition && (
+        <Marker position={driverPosition} icon={driverIcon}>
+          <Popup>Dernière position partagée du chauffeur</Popup>
         </Marker>
       )}
       {viaPosition && (

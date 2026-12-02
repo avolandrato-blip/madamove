@@ -28,6 +28,9 @@ export type DemoRide = {
   created_at: string;
   selected_driver_id?: string | null;
   driver_pseudo?: string | null;
+  driver_latitude?: number | null;
+  driver_longitude?: number | null;
+  driver_eta_minutes?: number | null;
 };
 
 export const demoProfileKey = "madamove-test-profile";
@@ -60,15 +63,47 @@ export async function readDemoRides(): Promise<DemoRide[]> {
   return (data ?? []) as DemoRide[];
 }
 
+export async function readPassengerDemoRides(passengerId: string): Promise<DemoRide[]> {
+  const { data, error } = await supabase
+    .from(testTable)
+    .select("*")
+    .eq("passenger_id", passengerId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as DemoRide[];
+}
+
+export function areValidCoordinates(latitude: number | null | undefined, longitude: number | null | undefined): boolean {
+  return latitude != null && longitude != null
+    && Number.isFinite(latitude) && Number.isFinite(longitude)
+    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+}
+
+export function approximateDistanceKm(ride: DemoRide): number | null {
+  const { driver_latitude: driverLat, driver_longitude: driverLon, pickup_latitude: pickupLat, pickup_longitude: pickupLon } = ride;
+  if (!areValidCoordinates(driverLat, driverLon) || driverLat == null || driverLon == null
+    || !areValidCoordinates(pickupLat, pickupLon) || pickupLat == null || pickupLon == null) return null;
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDelta = radians(pickupLat - driverLat);
+  const longitudeDelta = radians(pickupLon - driverLon);
+  const haversine = Math.min(1, Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(driverLat)) * Math.cos(radians(pickupLat)) * Math.sin(longitudeDelta / 2) ** 2);
+  return 6371.0088 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(Math.max(0, 1 - haversine)));
+}
+
 export async function addDemoRide(ride: DemoRide): Promise<DemoRide> {
   const { data, error } = await supabase.from(testTable).insert(ride).select("*").single();
   if (error) throw new Error(error.message);
   return data as DemoRide;
 }
 
-export async function updateDemoRide(rideId: string, update: Partial<DemoRide>): Promise<DemoRide> {
-  const { data, error } = await supabase.from(testTable).update(update).eq("id", rideId).select("*").single();
+export async function updateDemoRide(rideId: string, update: Partial<DemoRide>, expectedStatus?: DemoRide["status"]): Promise<DemoRide> {
+  let query = supabase.from(testTable).update(update).eq("id", rideId);
+  if (expectedStatus) query = query.eq("status", expectedStatus);
+  const { data, error } = await query.select("*").maybeSingle();
   if (error) throw new Error(error.message);
+  if (!data) throw new Error(expectedStatus ? "Cette course n’est plus en attente; actualisez la liste." : "Course introuvable.");
   return data as DemoRide;
 }
 
