@@ -31,9 +31,23 @@ export type DemoRide = {
   driver_latitude?: number | null;
   driver_longitude?: number | null;
   driver_eta_minutes?: number | null;
+  driver_arrived_at?: string | null;
+  passenger_arrived_at?: string | null;
+  passenger_latitude?: number | null;
+  passenger_longitude?: number | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  driver_rating_stars?: number | null;
+  driver_rating_tags?: string[] | null;
+  driver_rating_comment?: string | null;
+  passenger_rating_stars?: number | null;
+  passenger_rating_tags?: string[] | null;
+  passenger_rating_comment?: string | null;
 };
 
 export const demoProfileKey = "madamove-test-profile";
+export const arrivalProximityMeters = 50;
+export const automaticStartDelaySeconds = 30;
 const testTable = "demo_ride_requests";
 
 export function readDemoProfile(): DemoProfile | null {
@@ -90,6 +104,32 @@ export function approximateDistanceKm(ride: DemoRide): number | null {
   const haversine = Math.min(1, Math.sin(latitudeDelta / 2) ** 2
     + Math.cos(radians(driverLat)) * Math.cos(radians(pickupLat)) * Math.sin(longitudeDelta / 2) ** 2);
   return 6371.0088 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(Math.max(0, 1 - haversine)));
+}
+
+export function distanceBetweenCoordinatesKm(latitudeA: number, longitudeA: number, latitudeB: number, longitudeB: number): number | null {
+  if (!areValidCoordinates(latitudeA, longitudeA) || !areValidCoordinates(latitudeB, longitudeB)) return null;
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDelta = radians(latitudeB - latitudeA);
+  const longitudeDelta = radians(longitudeB - longitudeA);
+  const haversine = Math.min(1, Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(latitudeA)) * Math.cos(radians(latitudeB)) * Math.sin(longitudeDelta / 2) ** 2);
+  return 6371.0088 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(Math.max(0, 1 - haversine)));
+}
+
+export function getArrivalMatchAt(ride: DemoRide): number | null {
+  if (!ride.driver_arrived_at || !ride.passenger_arrived_at) return null;
+  const driverLatitude = ride.driver_latitude;
+  const driverLongitude = ride.driver_longitude;
+  const passengerLatitude = ride.passenger_latitude;
+  const passengerLongitude = ride.passenger_longitude;
+  if (!areValidCoordinates(driverLatitude, driverLongitude) || !areValidCoordinates(passengerLatitude, passengerLongitude)
+    || driverLatitude == null || driverLongitude == null || passengerLatitude == null || passengerLongitude == null) return null;
+  const distanceKm = distanceBetweenCoordinatesKm(driverLatitude, driverLongitude, passengerLatitude, passengerLongitude);
+  if (distanceKm == null || distanceKm * 1000 > arrivalProximityMeters) return null;
+  const driverTime = Date.parse(ride.driver_arrived_at);
+  const passengerTime = Date.parse(ride.passenger_arrived_at);
+  if (!Number.isFinite(driverTime) || !Number.isFinite(passengerTime)) return null;
+  return Math.max(driverTime, passengerTime);
 }
 
 export async function addDemoRide(ride: DemoRide): Promise<DemoRide> {
