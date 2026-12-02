@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { MapView, type MapPosition } from "@/components/Map";
 import { DemoRideLifecycleControls } from "@/components/DemoRideLifecycleControls";
 import { DemoRideRatingForm } from "@/components/DemoRideRatingForm";
+import { DemoDriverVehicleSetup } from "@/components/DemoDriverVehicleSetup";
 import {
   areValidCoordinates,
   approximateDistanceKm,
@@ -16,6 +17,11 @@ import {
 } from "@/lib/demoData";
 import { useDemoRideLifecycle } from "@/lib/useDemoRideLifecycle";
 import { supabase } from "@/lib/supabase";
+
+type DriverStatus = "ready" | "pause" | "ended";
+const driverStatusKey = (driverId: string) => `madamove-driver-status-${driverId}`;
+const driverReadySinceKey = (driverId: string) => `madamove-driver-ready-since-${driverId}`;
+const pauseAfterMs = 2 * 60 * 60 * 1000;
 
 function navigationUrl(ride: DemoRide) {
   const url = new URL("https://www.google.com/maps/dir/");
@@ -34,7 +40,12 @@ function isAssignedTo(ride: DemoRide, profile: DemoProfile) {
 }
 
 export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoProfile; onChangeProfile: () => void }) {
-  const [available, setAvailable] = useState(() => window.localStorage.getItem(`madamove-available-${profile.id}`) === "true");
+  const [driverStatus, setDriverStatus] = useState<DriverStatus>(() => {
+    const saved = window.localStorage.getItem(driverStatusKey(profile.id));
+    if (saved === "ready" || saved === "pause" || saved === "ended") return saved;
+    return window.localStorage.getItem(`madamove-available-${profile.id}`) === "true" ? "ready" : "pause";
+  });
+  const [now, setNow] = useState(() => Date.now());
   const [rides, setRides] = useState<DemoRide[]>([]);
   const [etaDrafts, setEtaDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -49,9 +60,12 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
     }
   }
 
-  const now = useDemoRideLifecycle(rides, refresh);
+  const lifecycleNow = useDemoRideLifecycle(rides, refresh);
   const isOnRide = rides.some(ride => isAssignedTo(ride, profile)
     && (ride.status === "accepted" || ride.status === "in_progress"));
+  const readySince = Number(window.localStorage.getItem(driverReadySinceKey(profile.id)) || 0);
+  const readyDuration = readySince > 0 ? Math.max(0, now - readySince) : 0;
+  const canTakePause = readyDuration >= pauseAfterMs;
 
   useEffect(() => {
     void refresh();
@@ -68,15 +82,26 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
     return () => { void supabase.removeChannel(channel); };
   }, []);
 
-  function toggleAvailability() {
-    if (isOnRide) return;
-    const next = !available;
-    setAvailable(next);
-    window.localStorage.setItem(`madamove-available-${profile.id}`, String(next));
+  useEffect(() => {
+    if (driverStatus === "ready" && !window.localStorage.getItem(driverReadySinceKey(profile.id))) {
+      window.localStorage.setItem(driverReadySinceKey(profile.id), String(Date.now()));
+    }
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [driverStatus, profile.id]);
+
+  function changeDriverStatus(next: DriverStatus) {
+    if (isOnRide || next === driverStatus) return;
+    if (next === "pause" && !canTakePause) return;
+    const timestamp = Date.now();
+    setDriverStatus(next);
+    window.localStorage.setItem(driverStatusKey(profile.id), next);
+    window.localStorage.setItem(`madamove-available-${profile.id}`, String(next === "ready"));
+    if (next === "ready") window.localStorage.setItem(driverReadySinceKey(profile.id), String(timestamp));
   }
 
   async function acceptRide(ride: DemoRide) {
-    if (!available || isOnRide || savingId !== null) return;
+    if (driverStatus !== "ready" || isOnRide || savingId !== null) return;
     setSavingId(ride.id);
     setError("");
     try {
@@ -145,32 +170,53 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
   const money = (amount: number) => `${Number(amount).toLocaleString("fr-FR")} Ar`;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="flex items-center justify-between gap-3 border-b bg-white px-4 py-3 sm:px-8">
-        <Link href="/" className="font-bold text-emerald-800">MadaMove</Link>
+    <div className="min-h-screen bg-[#fbf8ef] text-stone-900">
+      <header className="flex items-center justify-between gap-3 border-b border-amber-200/70 bg-stone-950 px-4 py-3 text-amber-50 sm:px-8">
+        <Link href="/" className="font-bold tracking-tight text-amber-200">MadaMove <span className="font-normal text-amber-100/60">royal</span></Link>
         <div className="flex items-center gap-3 text-sm"><span>{profile.pseudo} · Chauffeur</span><Button size="sm" variant="outline" onClick={onChangeProfile}>Changer</Button></div>
       </header>
       <main className="mx-auto max-w-4xl px-4 py-6 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h1 className="text-2xl font-bold">Courses</h1><p className="mt-1 text-sm text-slate-500">Demandes de test partagées entre navigateurs</p></div>
-          <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void refresh()}><RefreshCw className="mr-2 size-4" />Actualiser</Button><Button size="sm" disabled={isOnRide} onClick={toggleAvailability} className={isOnRide ? "bg-amber-700 text-white" : available ? "bg-emerald-700 text-white" : "bg-slate-700 text-white"}>{isOnRide ? "En course" : available ? "Disponible" : "Indisponible"}</Button></div>
+          <div><p className="royal-eyebrow">Espace chauffeur</p><h1 className="mt-1 text-2xl font-bold">Courses</h1><p className="mt-1 text-sm text-stone-500">Demandes de test partagées entre navigateurs</p></div>
+          <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" onClick={() => void refresh()}><RefreshCw className="mr-2 size-4" />Actualiser</Button><span className={`rounded-full px-3 py-1.5 text-xs font-bold ${driverStatus === "ready" ? "bg-blue-100 text-blue-900" : driverStatus === "pause" ? "bg-amber-100 text-amber-900" : "bg-red-100 text-red-900"}`}>{isOnRide ? "En course" : driverStatus === "ready" ? "Prêt" : driverStatus === "pause" ? "Pause" : "Terminer journée"}</span></div>
         </div>
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
+        <section className="royal-card mt-6 rounded-3xl p-4 shadow-[0_18px_50px_-30px_rgba(30,64,175,0.35)] sm:p-5" aria-labelledby="driver-status-title">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><p className="royal-eyebrow">Disponibilité</p><h2 id="driver-status-title" className="mt-1 font-bold text-stone-900">Choisissez votre statut</h2><p className="mt-1 text-xs text-stone-600">Seul le statut <strong>Prêt</strong> autorise l’acceptation d’une course.</p></div>
+            <select aria-label="Statut du chauffeur" value={driverStatus} disabled={isOnRide} onChange={event => changeDriverStatus(event.target.value as DriverStatus)} className="h-10 rounded-xl border border-blue-200 bg-white px-3 text-sm font-semibold text-blue-950 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100">
+              <option value="ready">Prêt</option>
+              <option value="pause" disabled={!canTakePause}>Pause{!canTakePause ? " · après 2 h" : ""}</option>
+              <option value="ended">Terminer journée</option>
+            </select>
+          </div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            <button type="button" disabled={isOnRide} onClick={() => changeDriverStatus("ready")} className={`rounded-2xl border p-3 text-left ${driverStatus === "ready" ? "border-blue-600 bg-blue-50 ring-1 ring-blue-600" : "border-stone-200 bg-white hover:border-blue-300"}`}><span className="block text-sm font-bold text-blue-950">Prêt</span><span className="mt-1 block text-xs text-stone-500">Recevoir et accepter des courses</span></button>
+            <button type="button" disabled={isOnRide || !canTakePause} onClick={() => changeDriverStatus("pause")} className={`rounded-2xl border p-3 text-left ${driverStatus === "pause" ? "border-amber-500 bg-amber-50 ring-1 ring-amber-500" : "border-stone-200 bg-white hover:border-amber-300 disabled:cursor-not-allowed disabled:opacity-50"}`}><span className="block text-sm font-bold text-amber-900">Pause</span><span className="mt-1 block text-xs text-stone-500">Disponible après 2 h en statut Prêt</span></button>
+            <button type="button" disabled={isOnRide} onClick={() => changeDriverStatus("ended")} className={`rounded-2xl border p-3 text-left ${driverStatus === "ended" ? "border-red-500 bg-red-50 ring-1 ring-red-500" : "border-stone-200 bg-white hover:border-red-300"}`}><span className="block text-sm font-bold text-red-900">Terminer journée</span><span className="mt-1 block text-xs text-stone-500">Ne plus recevoir de demandes</span></button>
+          </div>
+          {driverStatus === "ready" && <p className="mt-3 text-xs font-medium text-blue-900">{canTakePause ? "Votre pause est maintenant disponible." : `Pause disponible dans ${Math.ceil((pauseAfterMs - readyDuration) / 60000)} min.`}</p>}
+        </section>
+
+        <div className="mt-6">
+          <DemoDriverVehicleSetup driverId={profile.id} />
+        </div>
+
         <section className="mt-7">
-          <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">En attente</h2><span className="text-sm text-slate-500">{pending.length}</span></div>
+          <div className="mb-3 flex items-center justify-between"><div><h2 className="font-semibold">En attente</h2><p className="mt-1 text-xs text-stone-500">Les demandes sans catégorie restent visibles pour tous les chauffeurs.</p></div><span className="text-sm text-stone-500">{pending.length}</span></div>
           {pending.length === 0 ? <p className="rounded-xl border border-dashed bg-white p-6 text-center text-sm text-slate-500">Aucune demande pour le moment.</p> : (
             <div className="space-y-3">{pending.map(ride => (
               <article key={ride.id} className="rounded-2xl border bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-sm font-semibold">{ride.service_type === "moto" ? <Bike className="size-4 text-emerald-700" /> : <CarFront className="size-4 text-emerald-700" />}{ride.service_type === "moto" ? "Moto" : "Voiture"} · {ride.passenger_pseudo}</div>
+                    <div className="flex items-center gap-2 text-sm font-semibold">{ride.service_type === "moto" ? <Bike className="size-4 text-amber-700" /> : <CarFront className="size-4 text-amber-700" />}{ride.service_type === "moto" ? "Moto" : "Voiture"} · {ride.passenger_pseudo}</div>
                     <p className="mt-2 text-sm">{ride.pickup_address} <span className="text-slate-400">→</span> {ride.destination_address}</p>
                     {ride.via_address && <p className="mt-1 text-xs text-slate-500">Étape : {ride.via_address}</p>}
                   </div>
-                  <div className="text-right"><strong className="text-emerald-800">{money(ride.proposed_price)}</strong><p className="mt-1 text-xs text-slate-500">{ride.passenger_count} passager(s) · {ride.luggage_count} bagage(s)</p></div>
+                  <div className="text-right"><strong className="text-amber-800">{money(ride.proposed_price)}</strong><p className="mt-1 text-xs text-stone-500">{ride.passenger_count} passager(s) · {ride.luggage_count} bagage(s)</p></div>
                 </div>
-                <Button size="sm" disabled={!available || isOnRide || savingId !== null} onClick={() => void acceptRide(ride)} className="mt-3 bg-emerald-700 text-white hover:bg-emerald-800">{isOnRide ? "En course — demande indisponible" : savingId === ride.id ? "Enregistrement…" : !available ? "Passez en disponible pour accepter" : "Accepter"}</Button>
+                <Button size="sm" disabled={driverStatus !== "ready" || isOnRide || savingId !== null} onClick={() => void acceptRide(ride)} className="mt-3 bg-blue-800 text-white hover:bg-blue-900">{isOnRide ? "En course — demande indisponible" : savingId === ride.id ? "Enregistrement…" : driverStatus !== "ready" ? "Passez en statut Prêt pour accepter" : "Accepter"}</Button>
               </article>
             ))}</div>
           )}
@@ -195,7 +241,7 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
                 {distance != null && <span className="flex items-center gap-1.5 text-sm text-slate-600"><Navigation className="size-4 text-emerald-700" />Environ {distance.toFixed(1)} km du client (à vol d’oiseau)</span>}
               </div>
               {ride.status === "accepted" && <div className="mt-4 rounded-xl bg-slate-50 p-3"><label htmlFor={`eta-${ride.id}`} className="mb-2 flex items-center gap-2 text-sm font-medium"><Clock3 className="size-4 text-emerald-700" />Délai d’arrivée estimé</label><div className="flex flex-wrap gap-2"><Input id={`eta-${ride.id}`} type="number" min={1} max={240} step={1} inputMode="numeric" placeholder="Minutes" value={etaDrafts[ride.id] ?? ride.driver_eta_minutes?.toString() ?? ""} onChange={event => setEtaDrafts(current => ({ ...current, [ride.id]: event.target.value }))} className="w-32 bg-white" /><Button size="sm" disabled={savingId === ride.id} onClick={() => void saveArrivalEstimate(ride)} className="bg-emerald-700 text-white hover:bg-emerald-800">Indiquer l’arrivée</Button>{ride.driver_eta_minutes != null && <span className="self-center text-sm text-slate-600">Le client voit : {ride.driver_eta_minutes} min</span>}</div></div>}
-              <DemoRideLifecycleControls ride={ride} actor="driver" now={now} onChanged={refresh} />
+              <DemoRideLifecycleControls ride={ride} actor="driver" now={lifecycleNow} onChanged={refresh} />
               {ride.status === "in_progress" && <a href={navigationUrl(ride)} target="_blank" rel="noreferrer" className="mt-3 inline-flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-medium text-white hover:bg-emerald-800"><Navigation className="size-4" />Ouvrir la navigation</a>}
             </article>;
           })}</div>}

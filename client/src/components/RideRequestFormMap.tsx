@@ -4,6 +4,7 @@ import { Bike, CarFront, Check, LocateFixed, MapPin, Plus, Smartphone, WalletCar
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MapView, type MapPosition } from "@/components/Map";
+import { vehicleCategories, type VehicleCategory } from "@/components/DemoDriverVehicleSetup";
 import { addDemoRide, makeDemoId, type DemoRide } from "@/lib/demoData";
 import { supabase } from "@/lib/supabase";
 
@@ -75,6 +76,7 @@ function formatFeatureAddress(feature: PhotonFeature) {
 
 export function RideRequestFormMap({ userId, passengerPseudo = "Client", demoMode = false, onCreated, onRequireAuth = () => {} }: { userId: string | null; passengerPseudo?: string; demoMode?: boolean; onCreated: (ride: RideRequest) => void; onRequireAuth?: () => void }) {
   const [serviceType, setServiceType] = useState<ServiceType>("car");
+  const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory | "">("");
   const [pickup, setPickup] = useState("");
   const [via, setVia] = useState("");
   const [showVia, setShowVia] = useState(false);
@@ -325,6 +327,7 @@ export function RideRequestFormMap({ userId, passengerPseudo = "Client", demoMod
         setRoutes([]);
         setSelectedRouteIndex(0);
         setPrice("");
+        setVehicleCategory("");
         return;
       }
       const { data, error } = await supabase.from("ride_requests").insert(payload).select("*").single();
@@ -341,6 +344,7 @@ export function RideRequestFormMap({ userId, passengerPseudo = "Client", demoMod
       setRoutes([]);
       setSelectedRouteIndex(0);
       setPrice("");
+      setVehicleCategory("");
     } catch (error) {
       setNotice({ type: "error", text: error instanceof Error ? error.message : "Impossible de publier la demande." });
     } finally {
@@ -424,6 +428,25 @@ export function RideRequestFormMap({ userId, passengerPseudo = "Client", demoMod
           );
         })}
       </div>
+
+      {serviceType === "car" && <section className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/60 p-4" aria-labelledby="vehicle-category-title">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p id="vehicle-category-title" className="text-sm font-semibold text-stone-900">Catégorie de voiture</p>
+            <p className="mt-1 text-xs text-stone-600">Choisissez le type souhaité, ou laissez « Toutes » pour contacter tous les chauffeurs.</p>
+          </div>
+          <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-amber-800">Facultatif</span>
+        </div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <button type="button" aria-pressed={vehicleCategory === ""} onClick={() => setVehicleCategory("")} className={`rounded-xl border p-3 text-left transition ${vehicleCategory === "" ? "border-amber-500 bg-white ring-1 ring-amber-500" : "border-amber-200 bg-white/60 hover:border-amber-400"}`}>
+            <span className="block text-sm font-semibold text-stone-900">Toutes</span><span className="mt-1 block text-xs text-stone-500">Tous les chauffeurs</span>
+          </button>
+          {vehicleCategories.filter(option => option.value !== "moto").map(option => <button type="button" key={option.value} aria-pressed={vehicleCategory === option.value} onClick={() => setVehicleCategory(option.value)} className={`rounded-xl border p-3 text-left transition ${vehicleCategory === option.value ? "border-amber-500 bg-white ring-1 ring-amber-500" : "border-amber-200 bg-white/60 hover:border-amber-400"}`}>
+            <span className="block text-sm font-semibold text-stone-900">{option.label}</span><span className="mt-1 block text-xs text-stone-500">{option.description}</span>
+          </button>)}
+        </div>
+        <p className="mt-3 text-xs font-medium text-amber-900">{vehicleCategory ? `Préférence : ${vehicleCategories.find(option => option.value === vehicleCategory)?.label}` : "Aucune préférence : la demande sera proposée à tous les chauffeurs."}</p>
+      </section>}
 
       <div className="mt-7 grid gap-4 md:grid-cols-2">
         <div>

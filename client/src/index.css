@@ -174,4 +174,25 @@
       max-width: 1280px; /* Standard content width */
     }
   }
+
+  .royal-card {
+    border: 1px solid color-mix(in oklab, var(--color-amber-200) 70%, white);
+    background: linear-gradient(145deg, #ffffff 0%, #fffaf0 100%);
+  }
+
+  .royal-eyebrow {
+    color: #a16207;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  /* Brand accents: royal blue primary, gold highlights, red only for warnings. */
+  .bg-emerald-700 { background-color: #1e3a8a !important; }
+  .bg-emerald-800 { background-color: #172554 !important; }
+  .bg-emerald-50 { background-color: #eff6ff !important; }
+  .text-emerald-700, .text-emerald-800 { color: #1e3a8a !important; }
+  .border-emerald-600 { border-color: #2563eb !important; }
+  .ring-emerald-600 { --tw-ring-color: #2563eb !important; }
 }
