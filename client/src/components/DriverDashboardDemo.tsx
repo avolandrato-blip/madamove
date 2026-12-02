@@ -3,12 +3,11 @@ import { Bike, CarFront, Clock3, MapPin, Navigation, RefreshCw } from "lucide-re
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MapView, type MapPosition } from "@/components/Map";
+import { RideRouteMap } from "@/components/RideRouteMap";
 import { DemoRideLifecycleControls } from "@/components/DemoRideLifecycleControls";
 import { DemoRideRatingForm } from "@/components/DemoRideRatingForm";
 import { DemoDriverVehicleSetup } from "@/components/DemoDriverVehicleSetup";
 import {
-  areValidCoordinates,
   approximateDistanceKm,
   readDemoRides,
   updateDemoRide,
@@ -26,10 +25,10 @@ const pauseAfterMs = 2 * 60 * 60 * 1000;
 function navigationUrl(ride: DemoRide) {
   const url = new URL("https://www.google.com/maps/dir/");
   url.searchParams.set("api", "1");
-  url.searchParams.set("destination", ride.destination_address);
+  url.searchParams.set("destination", ride.status === "accepted" ? ride.pickup_address : ride.destination_address);
   url.searchParams.set("travelmode", "driving");
   url.searchParams.set("dir_action", "navigate");
-  if (ride.via_address) url.searchParams.set("waypoints", ride.via_address);
+  if (ride.status !== "accepted" && ride.via_address) url.searchParams.set("waypoints", ride.via_address);
   return url.toString();
 }
 
@@ -216,6 +215,7 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
                   </div>
                   <div className="text-right"><strong className="text-amber-800">{money(ride.proposed_price)}</strong><p className="mt-1 text-xs text-stone-500">{ride.passenger_count} passager(s) · {ride.luggage_count} bagage(s)</p></div>
                 </div>
+                <div className="mt-4 overflow-hidden rounded-xl border border-blue-100" aria-label="Carte du trajet demandé"><RideRouteMap ride={ride} className="h-[230px]" /></div>
                 <Button size="sm" disabled={driverStatus !== "ready" || isOnRide || savingId !== null} onClick={() => void acceptRide(ride)} className="mt-3 bg-blue-800 text-white hover:bg-blue-900">{isOnRide ? "En course — demande indisponible" : savingId === ride.id ? "Enregistrement…" : driverStatus !== "ready" ? "Passez en statut Prêt pour accepter" : "Accepter"}</Button>
               </article>
             ))}</div>
@@ -225,24 +225,19 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
         <section className="mt-8">
           <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Mes courses en cours</h2><span className="text-sm text-slate-500">{assigned.length}</span></div>
           {assigned.length === 0 ? <p className="rounded-xl border bg-white p-4 text-sm text-slate-500">Aucune course acceptée.</p> : <div className="space-y-4">{assigned.map(ride => {
-            const pickup = areValidCoordinates(ride.pickup_latitude, ride.pickup_longitude)
-              ? [Number(ride.pickup_latitude), Number(ride.pickup_longitude)] as MapPosition
-              : null;
-            const driver = areValidCoordinates(ride.driver_latitude, ride.driver_longitude)
-              ? [Number(ride.driver_latitude), Number(ride.driver_longitude)] as MapPosition
-              : null;
             const distance = approximateDistanceKm(ride);
             return <article key={ride.id} className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">{ride.pickup_address} → {ride.destination_address}<span className="ml-2 font-normal text-slate-500">· {ride.passenger_pseudo}</span></span><strong className="text-emerald-800">{money(ride.final_price ?? ride.proposed_price)}</strong></div>
               {ride.via_address && <p className="mt-1 text-xs text-slate-500">Étape : {ride.via_address}</p>}
-              {ride.status === "accepted" && <div className="mt-4 overflow-hidden rounded-xl border" aria-label="Carte du point de départ du client, visible après acceptation"><MapView className="h-[240px]" initialCenter={pickup ?? undefined} initialZoom={13} pickupPosition={pickup} driverPosition={driver} /></div>}
+              {ride.status === "accepted" && <div className="mt-4 overflow-hidden rounded-xl border border-blue-100" aria-label="Carte du chauffeur vers le point de départ"><RideRouteMap ride={ride} mode="to-pickup" className="h-[270px]" /></div>}
               <div className="mt-3 flex flex-wrap items-center gap-3">
-                {ride.status === "accepted" && <Button size="sm" variant="outline" disabled={savingId === ride.id} onClick={() => shareCurrentPosition(ride)}><MapPin className="mr-2 size-4" />{savingId === ride.id ? "Enregistrement…" : driver ? "Actualiser ma position partagée" : "Partager ma position"}</Button>}
+                {ride.status === "accepted" && <Button size="sm" variant="outline" disabled={savingId === ride.id} onClick={() => shareCurrentPosition(ride)}><MapPin className="mr-2 size-4" />{savingId === ride.id ? "Enregistrement…" : ride.driver_latitude != null && ride.driver_longitude != null ? "Actualiser ma position partagée" : "Partager ma position"}</Button>}
                 {distance != null && <span className="flex items-center gap-1.5 text-sm text-slate-600"><Navigation className="size-4 text-emerald-700" />Environ {distance.toFixed(1)} km du client (à vol d’oiseau)</span>}
               </div>
               {ride.status === "accepted" && <div className="mt-4 rounded-xl bg-slate-50 p-3"><label htmlFor={`eta-${ride.id}`} className="mb-2 flex items-center gap-2 text-sm font-medium"><Clock3 className="size-4 text-emerald-700" />Délai d’arrivée estimé</label><div className="flex flex-wrap gap-2"><Input id={`eta-${ride.id}`} type="number" min={1} max={240} step={1} inputMode="numeric" placeholder="Minutes" value={etaDrafts[ride.id] ?? ride.driver_eta_minutes?.toString() ?? ""} onChange={event => setEtaDrafts(current => ({ ...current, [ride.id]: event.target.value }))} className="w-32 bg-white" /><Button size="sm" disabled={savingId === ride.id} onClick={() => void saveArrivalEstimate(ride)} className="bg-emerald-700 text-white hover:bg-emerald-800">Indiquer l’arrivée</Button>{ride.driver_eta_minutes != null && <span className="self-center text-sm text-slate-600">Le client voit : {ride.driver_eta_minutes} min</span>}</div></div>}
               <DemoRideLifecycleControls ride={ride} actor="driver" now={lifecycleNow} onChanged={refresh} />
-              {ride.status === "in_progress" && <a href={navigationUrl(ride)} target="_blank" rel="noreferrer" className="mt-3 inline-flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-medium text-white hover:bg-emerald-800"><Navigation className="size-4" />Ouvrir la navigation</a>}
+              {ride.status === "accepted" && <a href={navigationUrl(ride)} target="_blank" rel="noreferrer" className="mt-3 inline-flex h-10 items-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800"><Navigation className="size-4" />Naviguer vers le client</a>}
+              {ride.status === "in_progress" && <><div className="mt-4 overflow-hidden rounded-xl border border-amber-100" aria-label="Carte du trajet vers la destination"><RideRouteMap ride={ride} mode="to-destination" className="h-[270px]" /></div><a href={navigationUrl(ride)} target="_blank" rel="noreferrer" className="mt-3 inline-flex h-10 items-center gap-2 rounded-md bg-amber-700 px-4 text-sm font-medium text-white hover:bg-amber-800"><Navigation className="size-4" />Naviguer vers la destination</a></>}
             </article>;
           })}</div>}
         </section>

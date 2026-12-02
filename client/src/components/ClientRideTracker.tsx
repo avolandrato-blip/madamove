@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { BellRing, Clock3, MapPin, Navigation } from "lucide-react";
 import type { DemoProfile, DemoRide } from "@/lib/demoData";
-import { approximateDistanceKm, readPassengerDemoRides } from "@/lib/demoData";
+import { approximateDistanceKm, areValidCoordinates, readPassengerDemoRides, updateDemoRide } from "@/lib/demoData";
 import { DemoRideLifecycleControls } from "@/components/DemoRideLifecycleControls";
 import { DemoRideRatingForm } from "@/components/DemoRideRatingForm";
+import { RideRouteMap } from "@/components/RideRouteMap";
 import { useDemoRideLifecycle } from "@/lib/useDemoRideLifecycle";
 import { supabase } from "@/lib/supabase";
 
 export function ClientRideTracker({ profile }: { profile: DemoProfile }) {
   const [rides, setRides] = useState<DemoRide[]>([]);
   const [error, setError] = useState("");
+  const [positionSaving, setPositionSaving] = useState<string | null>(null);
 
   async function refresh() {
     try {
@@ -61,11 +63,39 @@ export function ClientRideTracker({ profile }: { profile: DemoProfile }) {
   const history = rides.filter(ride => ride.status === "completed");
   if (activeRides.length === 0 && history.length === 0 && !error) return null;
 
+  async function sharePassengerPosition(ride: DemoRide) {
+    if (!navigator.geolocation) {
+      setError("La géolocalisation n’est pas disponible sur ce navigateur.");
+      return;
+    }
+    setPositionSaving(ride.id);
+    setError("");
+    navigator.geolocation.getCurrentPosition(async position => {
+      try {
+        await updateDemoRide(ride.id, {
+          passenger_latitude: position.coords.latitude,
+          passenger_longitude: position.coords.longitude,
+        });
+        await refresh();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Impossible de partager votre position.");
+      } finally {
+        setPositionSaving(null);
+      }
+    }, cause => {
+      setError(cause.code === cause.PERMISSION_DENIED ? "Autorisez la localisation pour partager votre position avec le chauffeur." : "Impossible de récupérer votre position actuelle.");
+      setPositionSaving(null);
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+  }
+
   return (
     <section aria-label="Suivi de mes courses" className="mt-5 space-y-4">
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {activeRides.map(ride => {
         const distance = approximateDistanceKm(ride);
+        const passengerPosition = areValidCoordinates(ride.passenger_latitude, ride.passenger_longitude)
+          ? [Number(ride.passenger_latitude), Number(ride.passenger_longitude)] as [number, number]
+          : null;
         return (
           <article key={ride.id} role="status" aria-live="polite" className="rounded-2xl border border-emerald-200 bg-white p-4 text-emerald-950 shadow-sm">
             <div className="flex items-start gap-3">
@@ -78,6 +108,11 @@ export function ClientRideTracker({ profile }: { profile: DemoProfile }) {
                 {distance != null && <p className="mt-2 flex items-center gap-1.5 text-sm"><Navigation className="size-4" /> Chauffeur à environ {distance.toFixed(1)} km (à vol d’oiseau)</p>}
                 <p className="mt-2 text-xs text-emerald-800">La position affichée correspond à la dernière position partagée par le chauffeur.</p>
               </div>
+            </div>
+            <div className="mt-4 overflow-hidden rounded-xl border border-blue-100" aria-label="Carte du chauffeur et de votre position"><RideRouteMap ride={ride} mode={ride.status === "accepted" ? "to-pickup" : "to-destination"} passengerPosition={passengerPosition} className="h-[270px]" /></div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => void sharePassengerPosition(ride)} disabled={positionSaving === ride.id} className="inline-flex h-10 items-center gap-2 rounded-md border border-violet-200 bg-white px-4 text-sm font-medium text-violet-800 hover:bg-violet-50 disabled:opacity-60"><MapPin className="size-4" />{positionSaving === ride.id ? "Partage…" : passengerPosition ? "Actualiser ma position" : "Partager ma position"}</button>
+              <span className="text-xs text-slate-500">Le zoom inclut le chauffeur et votre position GPS.</span>
             </div>
             <DemoRideLifecycleControls ride={ride} actor="passenger" now={now} onChanged={refresh} />
           </article>
