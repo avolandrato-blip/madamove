@@ -4,6 +4,7 @@ import { Bike, CarFront, Check, LocateFixed, MapPin, Plus, Smartphone, WalletCar
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MapView, type MapPosition } from "@/components/Map";
+import { addDemoRide, makeDemoId, type DemoRide } from "@/lib/demoData";
 import { supabase } from "@/lib/supabase";
 
 type ServiceType = "car" | "moto";
@@ -72,7 +73,7 @@ function formatFeatureAddress(feature: PhotonFeature) {
   }).join(", ");
 }
 
-export function RideRequestFormMap({ userId, onCreated, onRequireAuth = () => {} }: { userId: string | null; onCreated: (ride: RideRequest) => void; onRequireAuth?: () => void }) {
+export function RideRequestFormMap({ userId, passengerPseudo = "Client", demoMode = false, onCreated, onRequireAuth = () => {} }: { userId: string | null; passengerPseudo?: string; demoMode?: boolean; onCreated: (ride: RideRequest) => void; onRequireAuth?: () => void }) {
   const [serviceType, setServiceType] = useState<ServiceType>("car");
   const [pickup, setPickup] = useState("");
   const [via, setVia] = useState("");
@@ -303,6 +304,29 @@ export function RideRequestFormMap({ userId, onCreated, onRequireAuth = () => {}
         destination_latitude: destinationPosition?.[0] ?? null,
         destination_longitude: destinationPosition?.[1] ?? null,
       };
+      if (demoMode) {
+        const demoRide: DemoRide = {
+          ...payload,
+          id: makeDemoId(),
+          passenger_pseudo: passengerPseudo,
+          status: "pending",
+          created_at: new Date().toISOString(),
+        };
+        addDemoRide(demoRide);
+        onCreated(demoRide);
+        setNotice({ type: "success", text: "Demande de test enregistrée sur cet appareil. Elle est visible dans les espaces chauffeur et admin." });
+        setPickup("");
+        setVia("");
+        setShowVia(false);
+        setDestination("");
+        setPickupPosition(null);
+        setViaPosition(null);
+        setDestinationPosition(null);
+        setRoutes([]);
+        setSelectedRouteIndex(0);
+        setPrice("");
+        return;
+      }
       const { data, error } = await supabase.from("ride_requests").insert(payload).select("*").single();
       if (error) throw error;
       onCreated(data as RideRequest);
@@ -322,7 +346,7 @@ export function RideRequestFormMap({ userId, onCreated, onRequireAuth = () => {}
     } finally {
       setSubmitting(false);
     }
-  }, [distanceKm, destination, destinationPosition, durationMinutes, luggage, onCreated, onRequireAuth, passengers, payment, pickup, pickupPosition, price, serviceType, userId, via, viaPosition]);
+  }, [demoMode, distanceKm, destination, destinationPosition, durationMinutes, luggage, onCreated, onRequireAuth, passengers, passengerPseudo, payment, pickup, pickupPosition, price, serviceType, userId, via, viaPosition]);
 
   useEffect(() => {
     if (userId && pendingSubmission.current) void publishRequest();
