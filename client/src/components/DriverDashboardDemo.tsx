@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bike, CarFront, Clock3, MapPin, Navigation, RefreshCw } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -49,10 +49,43 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
   const [etaDrafts, setEtaDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
+  const knownPendingIds = useRef<Set<string> | null>(null);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">(() => {
+    if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
+    return Notification.permission;
+  });
+
+  function openDriverDashboardNotification(ride: DemoRide) {
+    if (notificationPermission !== "granted" || !("Notification" in window)) return;
+    const notification = new Notification("Nouvelle demande MadaMove", {
+      body: `${ride.pickup_address} → ${ride.destination_address}`,
+      tag: `madamove-ride-${ride.id}`,
+      icon: `${import.meta.env.BASE_URL}favicon.ico`,
+      data: { url: `${import.meta.env.BASE_URL}chauffeur` },
+    });
+    notification.onclick = () => {
+      notification.close();
+      window.location.assign(`${import.meta.env.BASE_URL}chauffeur`);
+    };
+  }
+
+  async function enableRideNotifications() {
+    if (!("Notification" in window)) return;
+    const permission = await Notification.requestPermission();
+    setNotificationPermission(permission);
+  }
 
   async function refresh() {
     try {
-      setRides(await readDemoRides());
+      const nextRides = await readDemoRides();
+      const pendingRides = nextRides.filter(ride => ride.status === "pending");
+      const nextPendingIds = new Set(pendingRides.map(ride => ride.id));
+      const previousPendingIds = knownPendingIds.current;
+      knownPendingIds.current = nextPendingIds;
+      if (previousPendingIds) {
+        pendingRides.filter(ride => !previousPendingIds.has(ride.id)).forEach(openDriverDashboardNotification);
+      }
+      setRides(nextRides);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Impossible de charger les courses.");
@@ -177,7 +210,7 @@ export function DriverDashboard({ profile, onChangeProfile }: { profile: DemoPro
       <main className="mx-auto max-w-4xl px-4 py-6 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><p className="royal-eyebrow">Espace chauffeur</p><h1 className="mt-1 text-2xl font-bold">Courses</h1><p className="mt-1 text-sm text-stone-500">Demandes de test partagées entre navigateurs</p></div>
-          <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" onClick={() => void refresh()}><RefreshCw className="mr-2 size-4" />Actualiser</Button><span className={`rounded-full px-3 py-1.5 text-xs font-bold ${driverStatus === "ready" ? "bg-blue-100 text-blue-900" : driverStatus === "pause" ? "bg-amber-100 text-amber-900" : "bg-red-100 text-red-900"}`}>{isOnRide ? "En course" : driverStatus === "ready" ? "Prêt" : driverStatus === "pause" ? "Pause" : "Terminer journée"}</span></div>
+          <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" onClick={() => void refresh()}><RefreshCw className="mr-2 size-4" />Actualiser</Button>{notificationPermission === "granted" ? <span className="rounded-full bg-blue-100 px-3 py-1.5 text-xs font-bold text-blue-900">Notifications activées</span> : notificationPermission !== "unsupported" && <Button size="sm" variant="outline" onClick={() => void enableRideNotifications()}>Activer les notifications</Button>}<span className={`rounded-full px-3 py-1.5 text-xs font-bold ${driverStatus === "ready" ? "bg-blue-100 text-blue-900" : driverStatus === "pause" ? "bg-amber-100 text-amber-900" : "bg-red-100 text-red-900"}`}>{isOnRide ? "En course" : driverStatus === "ready" ? "Prêt" : driverStatus === "pause" ? "Pause" : "Terminer journée"}</span></div>
         </div>
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
